@@ -1573,4 +1573,12 @@
     <string name="keep_screen_on_player_subtitle">Prevent screen timeout while PikaMusic is open</string>
     <string name="startup_tab">Startup tab</string>
     <string name="startup_tab_subtitle">Choose which tab opens when launching PikaMusic</string>
+    <string name="zenith_owner">by rev</string>
+    <string name="videos">Videos</string>
+    <string name="zenith_mode_music">Music</string>
+    <string name="zenith_mode_videos">YouTube</string>
+    <string name="zenith_search_videos_hint">Search YouTube videos…</string>
+    <string name="zenith_switch_to_music">Switch to Music</string>
+    <string name="zenith_switch_to_youtube">Switch to YouTube</string>
+    <string name="zenith_video_home">YouTube home</string>
 </resources>
