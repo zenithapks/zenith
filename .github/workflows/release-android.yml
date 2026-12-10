@@ -69,7 +69,10 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p dist
-          apk="$(find app/build/outputs/apk/prod/release app/build/outputs/apk/prod/debug -maxdepth 1 -type f -name '*universal*.apk' -print -quit 2>/dev/null)"
+          apk="$(find app/build/outputs/apk/prod/release app/build/outputs/apk/prod/debug -maxdepth 1 -type f -name '*universal*.apk' -print -quit 2>/dev/null || true)"
+          if [ -z "$apk" ]; then
+            apk="$(find app/build/outputs/apk/prod -type f -name '*.apk' -print -quit 2>/dev/null || true)"
+          fi
           if [ -z "$apk" ]; then
             echo "::error::No universal production/debug APK was generated."
             exit 1
