@@ -1,0 +1,90 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up production signing key and app configuration
+        id: setup_signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+        run: |
+          printf 'LASTFM_API_KEY=%s\n' "$LASTFM_API_KEY" > local.properties
+          printf 'LASTFM_SECRET=%s\n' "$LASTFM_SECRET" >> local.properties
+          printf 'LISTEN_TOGETHER_SERVER=%s\n' "$LISTEN_TOGETHER_SERVER" >> local.properties
+
+          # Zenith: with no production key configured this tag still publishes
+          # a debug-signed APK (installable, just not updatable from the
+          # signed build) instead of failing outright.
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "No production signing key in secrets - publishing a debug-signed APK."
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > zenith-release.jks
+          {
+            printf 'storeFile=zenith-release.jks\n'
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Build signed production APK
+        if: steps.setup_signing.outputs.has_keystore == 'true'
+        run: ./gradlew :app:assembleProdRelease
+
+      - name: Build debug APK (no keystore secret)
+        if: steps.setup_signing.outputs.has_keystore != 'true'
+        run: ./gradlew :app:assembleProdDebug
+
+      - name: Prepare release asset
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          apk="$(find app/build/outputs/apk/prod/release app/build/outputs/apk/prod/debug -maxdepth 1 -type f -name '*universal*.apk' -print -quit 2>/dev/null)"
+          if [ -z "$apk" ]; then
+            echo "::error::No universal production/debug APK was generated."
+            exit 1
+          fi
+          cp "$apk" "dist/Zenith-${TAG_NAME}.apk"
+          cd dist
+          sha256sum "Zenith-${TAG_NAME}.apk" > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" \
+            "dist/Zenith-${TAG_NAME}.apk" \
+            dist/SHA256SUMS.txt \
+            --title "Zenith ${TAG_NAME}" \
+            --generate-notes
